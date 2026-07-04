@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ tc.key }} — {{ tc.name }}</title>
+<style>
+  @page {
+    size: A4;
+    margin: 22mm 16mm 20mm 16mm;
+    @top-left { content: "{{ tc.key }} — {{ tc.name | replace('"', "'") }}"; font-size: 8pt; color: #666; }
+    @top-right { content: "Rev {{ revision }}"; font-size: 8pt; color: #666; }
+    @bottom-left { content: "Generated {{ generated_at }}"; font-size: 8pt; color: #666; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; color: #666; }
+  }
+  html { font-family: "DejaVu Sans", "Helvetica Neue", Arial, sans-serif; font-size: 9.5pt; color: #1a1a1a; }
+  h1 { font-size: 15pt; margin: 0 0 2mm 0; }
+  h1 .key { color: #555; font-weight: normal; }
+  h2 { font-size: 11pt; margin: 6mm 0 2mm 0; border-bottom: 0.4pt solid #999; padding-bottom: 1mm; }
+  table { border-collapse: collapse; width: 100%; }
+  /* metadata header block */
+  table.meta { margin-bottom: 4mm; font-size: 9pt; }
+  table.meta th { text-align: left; white-space: nowrap; padding: 1mm 3mm 1mm 0; color: #555; font-weight: 600; vertical-align: top; width: 28mm; }
+  table.meta td { padding: 1mm 6mm 1mm 0; vertical-align: top; }
+  /* steps table */
+  table.steps { font-size: 9pt; }
+  table.steps th, table.steps td { border: 0.4pt solid #888; padding: 1.6mm 2mm; vertical-align: top; text-align: left; }
+  table.steps thead th { background: #e8e8e8; font-size: 8.5pt; }
+  table.steps thead { display: table-header-group; }  /* repeat on page breaks */
+  table.steps tr { page-break-inside: avoid; }
+  td.stepno { width: 8mm; text-align: center; color: #444; }
+  /* rich-text cells: tame Zephyr editor output */
+  td.rich p { margin: 0 0 1.5mm 0; }
+  td.rich p:last-child { margin-bottom: 0; }
+  td.rich img { max-width: 100%; }
+  td.rich table { margin: 1mm 0; }
+  td.rich table td, td.rich table th { border: 0.3pt solid #aaa; padding: 1mm; }
+  /* inlined call-to-test blocks */
+  tr.call-banner td { background: #f0f4f8; font-size: 8.5pt; color: #334; font-style: italic; }
+  tr.call-end td { background: #f0f4f8; font-size: 8pt; color: #667; font-style: italic; padding: 0.8mm 2mm; }
+  .depth-1 td.stepno { background: #f7f9fb; }
+  .depth-2 td.stepno { background: #eef2f6; }
+  span.badge { display: inline-block; border: 0.4pt solid #99a; border-radius: 2pt; padding: 0 1.5mm; font-size: 8pt; font-style: normal; background: #fff; }
+  pre.bdd { font-family: "DejaVu Sans Mono", monospace; font-size: 8.5pt; background: #f6f6f6; border: 0.4pt solid #bbb; padding: 3mm; white-space: pre-wrap; }
+  .rich-block { font-size: 9.5pt; }
+  .rich-block img { max-width: 100%; }
+  .signoff { margin-top: 10mm; page-break-inside: avoid; }
+  .signoff td { border: 0.4pt solid #888; height: 12mm; width: 33%; padding: 1.5mm; font-size: 8.5pt; color: #555; vertical-align: bottom; }
+</style>
+</head>
+<body>
+
+<h1><span class="key">{{ tc.key }}</span> &nbsp;{{ tc.name }}</h1>
+
+<table class="meta">
+  <tr>
+    <th>Status</th><td>{{ tc.status or "—" }}</td>
+    <th>Priority</th><td>{{ tc.priority or "—" }}</td>
+  </tr>
+  <tr>
+    <th>Owner</th><td>{{ tc.owner or "—" }}</td>
+    <th>Folder</th><td>{{ tc.folder or "—" }}</td>
+  </tr>
+  <tr>
+    <th>Labels</th><td>{{ tc.labels | join(", ") if tc.labels else "—" }}</td>
+    <th>Last updated</th><td>{{ tc.updatedOn or tc.createdOn or "—" }}</td>
+  </tr>
+  {% for name, value in custom_fields.items() | sort %}
+  <tr>
+    <th>{{ name }}</th><td colspan="3">{{ value }}</td>
+  </tr>
+  {% endfor %}
+</table>
+
+{% if tc.objective %}
+<h2>Objective</h2>
+<div class="rich-block">{{ tc.objective | safe }}</div>
+{% endif %}
+
+{% if tc.precondition %}
+<h2>Preconditions</h2>
+<div class="rich-block">{{ tc.precondition | safe }}</div>
+{% endif %}
+
+<h2>Procedure</h2>
+
+{% if script_type == "STEP_BY_STEP" %}
+<table class="steps">
+  <thead>
+    <tr>
+      <th style="width: 8mm">#</th>
+      <th style="width: 38%">Step</th>
+      <th style="width: 24%">Test data</th>
+      <th>Expected result</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% set counter = namespace(n=0) %}
+    {% for row in rows %}
+      {% if row.kind == "step" %}
+        {% set counter.n = counter.n + 1 %}
+        <tr class="depth-{{ row.depth }}">
+          <td class="stepno">{{ counter.n }}</td>
+          <td class="rich">{{ row.step.description | default("", true) | safe }}</td>
+          <td class="rich">{{ row.step.testData | default("", true) | safe }}</td>
+          <td class="rich">{{ row.step.expectedResult | default("", true) | safe }}</td>
+        </tr>
+      {% elif row.kind == "call-start" %}
+        <tr class="call-banner"><td colspan="4">
+          <span class="badge">{{ row.key }}</span>
+          Begin inlined procedure: {{ row.name }}
+        </td></tr>
+      {% elif row.kind == "call-end" %}
+        <tr class="call-end"><td colspan="4">End of {{ row.key }}</td></tr>
+      {% elif row.kind == "reference" %}
+        {% set counter.n = counter.n + 1 %}
+        <tr class="depth-{{ row.depth }}">
+          <td class="stepno">{{ counter.n }}</td>
+          <td colspan="3">Execute test case
+            <span class="badge">{{ row.key }}</span>
+            {%- if row.name %} — {{ row.name }}{% endif %}
+            (not inlined)</td>
+        </tr>
+      {% endif %}
+    {% endfor %}
+  </tbody>
+</table>
+
+{% elif script_type == "PLAIN_TEXT" %}
+<div class="rich-block">{{ script_text | default("<p>(empty)</p>", true) | safe }}</div>
+
+{% elif script_type == "BDD" %}
+<pre class="bdd">{{ script_text | default("(empty)", true) }}</pre>
+
+{% else %}
+<p>(Unsupported script type: {{ script_type }})</p>
+{% endif %}
+
+<table class="signoff">
+  <tr>
+    <td>Executed by / date</td>
+    <td>Result (Pass / Fail)</td>
+    <td>Reviewed by / date</td>
+  </tr>
+</table>
+
+</body>
+</html>

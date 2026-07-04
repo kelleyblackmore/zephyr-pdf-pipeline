@@ -1,0 +1,31 @@
+{
+  "createdOn": "2026-05-20T10:00:00.000Z",
+  "customFields": {},
+  "folder": "/Procedures/Common",
+  "key": "DEMO-T2",
+  "labels": [
+    "shared"
+  ],
+  "name": "Record baseline system state",
+  "objective": "<p>Shared sub-procedure: capture system state before a disruptive check.</p>",
+  "owner": "svc-qa",
+  "priority": "Normal",
+  "projectKey": "DEMO",
+  "status": "Approved",
+  "testScript": {
+    "steps": [
+      {
+        "description": "<p>Open the diagnostics panel and take a screenshot of the status page.</p>",
+        "expectedResult": "<p>Screenshot saved to the evidence folder for this run.</p>",
+        "testData": ""
+      },
+      {
+        "description": "<p>Export the current event log to a file named <code>baseline-&lt;date&gt;.log</code>.</p>",
+        "expectedResult": "<p>Log file exists and is non-empty.</p>",
+        "testData": ""
+      }
+    ],
+    "type": "STEP_BY_STEP"
+  },
+  "updatedOn": "2026-06-10T08:30:00.000Z"
+}

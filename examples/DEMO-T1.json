@@ -1,0 +1,44 @@
+{
+  "createdOn": "2026-06-01T09:12:00.000Z",
+  "customFields": {
+    "Control Mapping": "AC-3, AC-6",
+    "Requirement ID": "REQ-114"
+  },
+  "folder": "/Procedures/Access Control",
+  "key": "DEMO-T1",
+  "labels": [
+    "access-control",
+    "quarterly"
+  ],
+  "name": "Verify operator console session lockout",
+  "objective": "<p>Confirm that the operator console locks the session after the configured idle timeout and requires re-authentication.</p>",
+  "owner": "svc-qa",
+  "precondition": "<p>Test bench powered on and console reachable.</p><ul><li>Operator account <strong>op-test-01</strong> provisioned</li><li>Idle timeout configured to <em>5 minutes</em></li></ul>",
+  "priority": "High",
+  "projectKey": "DEMO",
+  "status": "Approved",
+  "testScript": {
+    "steps": [
+      {
+        "description": "<p>Log in to the operator console with the test account.</p>",
+        "expectedResult": "<p>Dashboard is displayed and the session indicator shows <strong>op-test-01</strong>.</p>",
+        "testData": "<p>user: op-test-01<br>password: from vault entry QA/op-test-01</p>"
+      },
+      {
+        "testCaseKey": "DEMO-T2"
+      },
+      {
+        "description": "<p>Leave the console idle for the configured timeout plus one minute.</p><table><tbody><tr><th>Parameter</th><th>Value</th></tr><tr><td>Idle timeout</td><td>5 min</td></tr><tr><td>Wait time</td><td>6 min</td></tr></tbody></table>",
+        "expectedResult": "<p>Session locks automatically; lock screen is shown and no data is visible.</p>",
+        "testData": ""
+      },
+      {
+        "description": "<p>Attempt to resume the session with an <em>incorrect</em> password, then with the correct one.</p>",
+        "expectedResult": "<p>Incorrect password is rejected and logged; correct password restores the session with prior state intact.</p>",
+        "testData": "<p>wrong password: any; correct password: from vault</p>"
+      }
+    ],
+    "type": "STEP_BY_STEP"
+  },
+  "updatedOn": "2026-06-28T14:03:00.000Z"
+}

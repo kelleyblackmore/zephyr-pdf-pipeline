@@ -1,0 +1,134 @@
+name: Zephyr test case PDFs
+
+on:
+  # Nightly sync from Zephyr Scale (weekdays, 06:00 UTC)
+  schedule:
+    - cron: "0 6 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      tql:
+        description: "Override TQL query (defaults to the ZEPHYR_TQL repo variable)"
+        required: false
+      full_rebuild:
+        description: "Re-render every PDF, not just changed ones"
+        type: boolean
+        default: false
+  # Validate that edited exports / templates still render
+  pull_request:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  # Pull test cases from Zephyr, re-render changed PDFs, open a PR.
+  sync:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            libpango-1.0-0 libpangoft2-1.0-0 fonts-dejavu-core
+          pip install -r requirements.txt
+
+      - name: Export test cases from Zephyr
+        env:
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_PAT: ${{ secrets.JIRA_PAT }}
+          TQL: ${{ inputs.tql || vars.ZEPHYR_TQL }}
+        run: python sync.py --tql "$TQL" --prune
+
+      - name: Render changed PDFs
+        env:
+          FULL_REBUILD: ${{ inputs.full_rebuild }}
+        run: |
+          git add -A exports
+          mapfile -t changed < <(git diff --cached --name-only --diff-filter=ACM \
+            -- 'exports/*.json' | grep -v '_index.json' || true)
+          mapfile -t deleted < <(git diff --cached --name-only --diff-filter=D \
+            -- 'exports/*.json' | grep -v '_index.json' || true)
+
+          for f in "${deleted[@]}"; do
+            pdf="pdfs/$(basename "${f%.json}").pdf"
+            echo "removing $pdf (source export deleted)"
+            rm -f "$pdf"
+          done
+
+          if [ "$FULL_REBUILD" = "true" ]; then
+            python render.py --all
+          elif [ "${#changed[@]}" -gt 0 ]; then
+            python render.py "${changed[@]}"
+          else
+            echo "no export changes — nothing to render"
+          fi
+
+      - name: Open pull request with changes
+        uses: peter-evans/create-pull-request@v6
+        with:
+          branch: zephyr-sync
+          add-paths: |
+            exports/**
+            pdfs/**
+          commit-message: "zephyr: sync test case exports and regenerate PDFs"
+          title: "Zephyr sync: updated test procedures"
+          body: |
+            Automated export from Zephyr Scale. The changed files under
+            `exports/` show exactly which procedures changed; the
+            matching PDFs under `pdfs/` were regenerated from them.
+
+  # On PRs touching the pipeline or the exports, prove everything still
+  # renders. Always smoke-tests the bundled examples; additionally renders
+  # any export JSONs the PR changed and uploads the PDFs for review.
+  verify:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            libpango-1.0-0 libpangoft2-1.0-0 fonts-dejavu-core
+          pip install -r requirements.txt
+
+      - name: Smoke-test renderer against bundled examples
+        run: |
+          python render.py --exports examples --out out/examples \
+            examples/*.json
+
+      - name: Render exports changed in this PR
+        run: |
+          mapfile -t changed < <(git diff --name-only --diff-filter=ACMR \
+            "origin/${{ github.base_ref }}...HEAD" -- 'exports/*.json' \
+            | grep -v '_index.json' || true)
+          if [ "${#changed[@]}" -gt 0 ]; then
+            python render.py --out out/changed "${changed[@]}"
+          else
+            echo "no export changes in this PR"
+          fi
+
+      - name: Upload rendered PDFs
+        uses: actions/upload-artifact@v4
+        with:
+          name: zephyr-pdfs
+          path: out/
+          if-no-files-found: ignore
